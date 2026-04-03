@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <title>Quản lý cầu thủ</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="p-4 bg-light">
+
+<div class="container">
+    <h3 class="mb-4">Quản lý cầu thủ</h3>
+
+    <!-- Bộ lọc CLB -->
+    <select id="clubFilter" class="form-select mb-3">
+        <option value="">-- Chọn CLB --</option>
+    </select>
+
+    <!-- Nút thêm cầu thủ -->
+    <button class="btn btn-primary mb-3" onclick="showAddForm()">Thêm cầu thủ</button>
+
+    <!-- Form thêm cầu thủ -->
+    <div id="addForm" class="card p-3 mb-4" style="display:none;">
+        <h5>Thêm cầu thủ mới</h5>
+        <input type="text" id="player_code" class="form-control mb-2" placeholder="Mã cầu thủ">
+        <input type="text" id="full_name" class="form-control mb-2" placeholder="Tên cầu thủ">
+        <select id="position" class="form-select mb-2">
+            <option value="">-- Vị trí --</option>
+            <option value="GK">Thủ môn</option>
+            <option value="DEF">Hậu vệ</option>
+            <option value="MID">Tiền vệ</option>
+            <option value="FWD">Tiền đạo</option>
+        </select>
+        <button class="btn btn-success" onclick="addPlayer()">Lưu</button>
+        <button class="btn btn-secondary ms-2" onclick="hideAddForm()">Hủy</button>
+    </div>
+
+    <!-- Form sửa cầu thủ -->
+    <div id="editForm" class="card p-3 mb-4" style="display:none;">
+        <h5>Sửa cầu thủ</h5>
+        <input type="hidden" id="edit_id">
+        <input type="text" id="edit_player_code" class="form-control mb-2" placeholder="Mã cầu thủ">
+        <input type="text" id="edit_full_name" class="form-control mb-2" placeholder="Tên cầu thủ">
+        <select id="edit_position" class="form-select mb-2">
+            <option value="">-- Vị trí --</option>
+            <option value="GK">Thủ môn</option>
+            <option value="DEF">Hậu vệ</option>
+            <option value="MID">Tiền vệ</option>
+            <option value="FWD">Tiền đạo</option>
+        </select>
+        <button class="btn btn-success" onclick="updatePlayer()">Cập nhật</button>
+        <button class="btn btn-secondary ms-2" onclick="hideEditForm()">Hủy</button>
+    </div>
+
+    <!-- Bảng cầu thủ -->
+    <div id="playerTable"></div>
+</div>
+
+<script>
+// Tải danh sách CLB
+async function loadClubsForFilter() {
+    let r = await fetch("api.php?action=clubs_list");
+    let j = await r.json();
+    const select = document.getElementById("clubFilter");
+    j.data.forEach(c => {
+        select.innerHTML += `<option value="${c.id}">${c.name}</option>`;
+    });
+}
+
+// Khi chọn CLB → tải danh sách cầu thủ
+document.getElementById("clubFilter").addEventListener("change", async function() {
+    const clubId = this.value;
+    if (!clubId) return;
+    let r = await fetch("api.php?action=players_by_club&club_id=" + clubId);
+    let j = await r.json();
+    renderPlayerTable(j.data);
+});
+
+// Hiển thị bảng cầu thủ
+function renderPlayerTable(players) {
+    let html = `<table class="table table-bordered table-striped">
+        <thead class="table-dark">
+            <tr>
+                <th>Mã</th><th>Tên</th><th>Vị trí</th><th>CLB</th><th>Trạng thái</th><th>Hành động</th>
+            </tr>
+        </thead><tbody>`;
+
+    players.forEach(p => {
+        html += `<tr>
+            <td>${p.player_code}</td>
+            <td>${p.full_name}</td>
+            <td>${p.position}</td>
+            <td>${p.club_name ?? 'Không rõ'}</td>
+            <td>${p.registered ? "Đã đăng ký" : "Chưa đăng ký"}</td>
+            <td>
+                <button onclick="editPlayer(${p.id}, '${p.player_code}', '${p.full_name}', '${p.position}')" class="btn btn-sm btn-warning me-1">Sửa</button>
+                <button onclick="deletePlayer(${p.id})" class="btn btn-sm btn-danger">Xóa</button>
+            </td>
+        </tr>`;
+    });
+
+    html += `</tbody></table>`;
+    document.getElementById("playerTable").innerHTML = html;
+}
+
+// Hiển thị/ẩn form thêm
+function showAddForm() { document.getElementById("addForm").style.display = "block"; }
+function hideAddForm() { document.getElementById("addForm").style.display = "none"; }
+
+// Hiển thị/ẩn form sửa
+function editPlayer(id, code, name, pos) {
+    document.getElementById("edit_id").value = id;
+    document.getElementById("edit_player_code").value = code;
+    document.getElementById("edit_full_name").value = name;
+    document.getElementById("edit_position").value = pos;
+    document.getElementById("editForm").style.display = "block";
+}
+function hideEditForm() { document.getElementById("editForm").style.display = "none"; }
+
+// Thêm cầu thủ
+async function addPlayer() {
+    const clubId = document.getElementById("clubFilter").value;
+    const code = document.getElementById("player_code").value;
+    const name = document.getElementById("full_name").value;
+    const pos = document.getElementById("position").value;
+
+    if (!clubId || !code || !name || !pos) {
+        alert("Vui lòng nhập đầy đủ thông tin.");
+        return;
+    }
+
+    let r = await fetch("api.php?action=player_add", {
+        method: "POST",
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: `club_id=${clubId}&player_code=${code}&full_name=${name}&position=${pos}`
+    });
+    let j = await r.json();
+    if (j.success) {
+        alert("Đã thêm cầu thủ!");
+        hideAddForm();
+        document.getElementById("clubFilter").dispatchEvent(new Event("change"));
+    } else {
+        alert("Lỗi khi thêm cầu thủ: " + (j.error || ""));
+    }
+}
+
+// Cập nhật cầu thủ
+async function updatePlayer() {
+    const id = document.getElementById("edit_id").value;
+    const code = document.getElementById("edit_player_code").value;
+    const name = document.getElementById("edit_full_name").value;
+    const pos = document.getElementById("edit_position").value;
+
+    if (!id || !code || !name || !pos) {
+        alert("Vui lòng nhập đầy đủ thông tin.");
+        return;
+    }
+
+    let r = await fetch("api.php?action=player_update", {
+        method: "POST",
+        headers: {'Content-Type': 'application/x-www-form-urlencoded'},
+        body: `id=${id}&player_code=${code}&full_name=${name}&position=${pos}`
+    });
+    let j = await r.json();
+    if (j.success) {
+        alert("Đã cập nhật cầu thủ!");
+        hideEditForm();
+        document.getElementById("clubFilter").dispatchEvent(new Event("change"));
+    } else {
+        alert("Lỗi khi cập nhật: " + (j.error || ""));
+    }
+}
+
+// Xóa cầu thủ
+async function deletePlayer(id) {
+    if (!confirm("Bạn có chắc muốn xóa cầu thủ này?")) return;
+    let r = await fetch("api.php?action=player_delete&id=" + id);
+    let j = await r.json();
+    if (j.success) {
+        alert("Đã xóa thành công!");
+        document.getElementById("clubFilter").dispatchEvent(new Event("change"));
+    } else {
+        alert("Lỗi khi xóa cầu thủ: " + (j.error || ""));
+    }
+}
+
+// Khởi động
+loadClubsForFilter();
+</script>
+</body>
+</html>
